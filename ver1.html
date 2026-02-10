@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checklist Online</title>
+
+<style>
+body { font-family: Arial; padding: 10px; }
+table { width: 100%; border-collapse: collapse; }
+td, th { border: 1px solid #ccc; padding: 6px; font-size: 12px; }
+th { background:#f2f2f2; }
+input, select { width: 100%; padding: 6px; }
+button {
+  width: 100%;
+  padding: 14px;
+  background: green;
+  color: white;
+  border: none;
+  font-size: 16px;
+}
+.hidden { display:none; }
+</style>
+</head>
+
+<body>
+
+<!-- ================= FORM IDENTITAS ================= -->
+<div id="formAwal">
+  <h3>Form Identitas</h3>
+
+  <label>Nama Petugas</label>
+  <input id="petugas" placeholder="Nama Petugas">
+
+  <br><br>
+
+  <label>NIK</label>
+  <input id="nik" placeholder="NIK">
+
+  <br><br>
+
+  <label>Pilih Area</label>
+  <select id="area">
+    <option value="">-- Pilih Area --</option>
+    <option value="powerplant">Power Plant</option>
+    <option value="wtp">WTP</option>
+    <option value="tankfarm">Tank Farm</option>
+  </select>
+
+  <br><br>
+  <button onclick="mulai()">LANJUT KE CHECKLIST</button>
+</div>
+
+<!-- ================= CHECKLIST ================= -->
+<div id="formChecklist" class="hidden">
+
+<h3 id="judul"></h3>
+
+<label>Tanggal</label>
+<input id="tanggal" type="date">
+
+<br><br>
+
+<table id="tbl">
+  <tr>
+    <th>No</th>
+    <th>Pekerjaan</th>
+    <th>Baik</th>
+    <th>Tidak</th>
+    <th>Keterangan</th>
+    <th>Foto</th>
+  </tr>
+</table>
+
+<br>
+<button onclick="kirim()">SIMPAN</button>
+</div>
+
+<script>
+const API_URL = "https://script.google.com/macros/s/AKfycbyq7b7gSqoawIGyIwaXU13jhQNLL9aFSd7jO51BNhEcGWkDUedPhY47WyPlb4B2eFxF/exec";
+
+/* ================= CHECKLIST PER AREA ================= */
+const checklistArea = {
+  powerplant: [
+    "Periksa kondisi lampu indikator",
+    "Periksa kondisi volt meter",
+    "Periksa kondisi ampere meter",
+    "Periksa kondisi watt meter",
+    "Periksa kondisi KWH meter",
+    "Periksa kondisi frekuensi meter",
+    "Periksa kondisi tombol ON / OFF",
+    "Periksa fuse / MCB / MCCB",
+    "Periksa kondisi kontaktor",
+    "Periksa kebersihan panel"
+  ],
+  wtp: [
+    "Periksa pompa intake",
+    "Periksa level air",
+    "Periksa tekanan pipa",
+    "Periksa valve",
+    "Periksa kebocoran"
+  ],
+  tankfarm: [
+    "Periksa level tangki",
+    "Periksa valve inlet/outlet",
+    "Periksa kebocoran flange",
+    "Periksa area spill",
+    "Periksa grounding tangki"
+  ]
+};
+
+let checklist = [];
+
+/* ================= MULAI ================= */
+function mulai(){
+  if(!petugas.value || !nik.value || !area.value){
+    alert("Nama, NIK, dan Area wajib diisi");
+    return;
+  }
+
+  formAwal.classList.add("hidden");
+  formChecklist.classList.remove("hidden");
+
+  checklist = checklistArea[area.value];
+  judul.innerText = "Checklist Area : " + area.options[area.selectedIndex].text;
+
+  buatChecklist();
+}
+
+/* ================= BUAT CHECKLIST ================= */
+function buatChecklist(){
+  const tbl = document.getElementById("tbl");
+  tbl.querySelectorAll("tr:not(:first-child)").forEach(tr=>tr.remove());
+
+  checklist.forEach((u,i)=>{
+    const row = document.createElement("tr");
+    row.innerHTML = `
+      <td>${i+1}</td>
+      <td>${u}</td>
+      <td><input type="radio" name="k${i}" value="Baik"></td>
+      <td><input type="radio" name="k${i}" value="Tidak"></td>
+      <td><input id="ket${i}" type="text"></td>
+      <td><input type="file" accept="image/*" id="foto${i}"></td>
+    `;
+    tbl.appendChild(row);
+  });
+}
+
+/* ================= KIRIM ================= */
+function kirim(){
+
+  const promises = checklist.map((u,i)=>{
+    return new Promise(resolve=>{
+      const radio = document.querySelector(`input[name="k${i}"]:checked`);
+      const file = document.getElementById(`foto${i}`).files[0];
+
+      if(!file){
+        resolve({
+          no: i+1,
+          uraian: u,
+          kondisi: radio ? radio.value : "",
+          keterangan: document.getElementById(`ket${i}`).value,
+          foto: ""
+        });
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        resolve({
+          no: i+1,
+          uraian: u,
+          kondisi: radio ? radio.value : "",
+          keterangan: document.getElementById(`ket${i}`).value,
+          foto: reader.result
+        });
+      };
+      reader.readAsDataURL(file);
+    });
+  });
+
+  Promise.all(promises).then(items=>{
+    fetch(API_URL,{
+      method:"POST",
+      headers:{ "Content-Type":"application/json" },
+      body: JSON.stringify({
+        nama: petugas.value,
+        nik: nik.value,
+        area: area.value,
+        tanggal: tanggal.value,
+        items: items
+      })
+    })
+    .then(res => res.json())
+    .then(res => {
+      if(res.status === "success"){
+        alert("Checklist & foto berhasil disimpan");
+      } else {
+        alert("Error dari server Apps Script");
+        console.error(res);
+      }
+    })
+    .catch(err=>{
+      console.error(err);
+      alert("Gagal menyimpan");
+    });
+  });
+}
+</script>
+
+</body>
+</html>
